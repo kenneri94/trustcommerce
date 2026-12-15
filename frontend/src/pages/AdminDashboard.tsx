@@ -101,20 +101,20 @@ function riskBadge(riskLevel: OrderRiskAssessment["risk_level"]) {
 
 export default function AdminDashboard() {
 
-    // Analytics state
+    
     const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
     const [analyticsLoading, setAnalyticsLoading] = useState(true);
     const [analyticsError, setAnalyticsError] = useState("");
 
 
-    // Order state
+    
     const [orders, setOrders] = useState<AdminOrder[]>([]);
     const [ordersLoading, setOrdersLoading] = useState(true);
     const [ordersError, setOrdersError] = useState("");
     const [updatingOrder, setUpdatingOrder] = useState<string | null>(null);
 
 
-    // Risk assessment state
+    
     const [assessments, setAssessments] = useState<
         Record<string, OrderRiskAssessment>
     >({});
@@ -131,7 +131,7 @@ export default function AdminDashboard() {
     const [assessmentHistoryError, setAssessmentHistoryError] = useState("");
 
 
-    // Load analytics
+    
     useEffect(() => {
 
         async function loadAnalytics() {
@@ -160,7 +160,7 @@ export default function AdminDashboard() {
     }, []);
 
 
-    // Load orders
+
     useEffect(() => {
 
         async function loadOrders() {
@@ -189,7 +189,7 @@ export default function AdminDashboard() {
     }, []);
 
 
-    // Load saved risk assessment history
+    
     useEffect(() => {
 
         async function loadAssessmentHistory() {
@@ -227,7 +227,7 @@ export default function AdminDashboard() {
     }, []);
 
 
-    // Run risk assessment
+    
     async function handleRiskAssessment(orderNumber: string) {
 
         if (assessingOrder !== null) {
@@ -264,42 +264,43 @@ export default function AdminDashboard() {
     }
 
 
-    // Update order status
-    async function handleStatusChange(
-        orderNumber: string,
-        newStatus: string
-    ) {
+    
+    
+async function handleStatusChange(
+    orderNumber: string,
+    newStatus: string
+) {
+    try {
+        setUpdatingOrder(orderNumber);
 
-        try {
-            setUpdatingOrder(orderNumber);
+        const updatedOrder = await updateAdminOrderStatus(
+            orderNumber,
+            newStatus
+        );
 
-            const updatedOrder = await updateAdminOrderStatus(
-                orderNumber,
-                newStatus
-            );
+        setOrders((currentOrders) =>
+            currentOrders.map((order) =>
+                order.order_number === orderNumber
+                    ? { ...order, ...updatedOrder }
+                    : order
+            )
+        );
 
-            setOrders((currentOrders) =>
-                currentOrders.map((order) =>
-                    order.order_number === orderNumber
-                        ? updatedOrder
-                        : order
-                )
-            );
+    } catch (err) {
+        alert(
+            err instanceof Error
+                ? err.message
+                : "Unable to update order status."
+        );
 
-        } catch (err) {
-            alert(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to update order status."
-            );
-
-        } finally {
-            setUpdatingOrder(null);
-        }
+    } finally {
+        setUpdatingOrder(null);
     }
+}
 
 
-    // Prepare chart data
+
+    
     const salesData = analytics?.sales_last_7_days?.map((sale) => ({
         date: sale.date,
         revenue: Number(sale.revenue),
@@ -316,7 +317,7 @@ export default function AdminDashboard() {
 
         <div className="container-fluid py-4">
 
-            {/* Dashboard heading */}
+            
             <div className="d-flex justify-content-between align-items-center mb-4">
 
                 <div>
@@ -332,7 +333,7 @@ export default function AdminDashboard() {
             </div>
 
 
-            {/* STORE OVERVIEW */}
+            
             <section className="mb-5">
 
                 <h4 className="fw-semibold mb-3">
@@ -367,7 +368,7 @@ export default function AdminDashboard() {
                 {analytics && (
                     <>
 
-                        {/* Summary cards */}
+                    
                         <div className="row g-4 mb-4">
 
                             <div className="col-12 col-sm-6 col-xl-3">
@@ -435,7 +436,7 @@ export default function AdminDashboard() {
                         </div>
 
 
-                        {/* Analytics charts */}
+                        
                         <div className="row g-4">
 
                             {/* Sales chart */}
@@ -488,7 +489,7 @@ export default function AdminDashboard() {
                             </div>
 
 
-                            {/* Best-selling products chart */}
+                        
                             <div className="col-12 col-xl-5">
 
                                 <div className="card border-0 shadow-sm h-100">
@@ -544,7 +545,7 @@ export default function AdminDashboard() {
             </section>
 
 
-            {/* ORDER MANAGEMENT */}
+            
             <section>
 
                 <div className="d-flex justify-content-between align-items-center mb-3">
@@ -574,7 +575,6 @@ export default function AdminDashboard() {
                 </div>
 
 
-                {/* Risk assessment explanation */}
                 <div className="alert alert-info small">
 
                     <strong>Order Risk Assessment:</strong>{" "}
@@ -587,7 +587,7 @@ export default function AdminDashboard() {
                 </div>
 
 
-                {/* Assessment history loading */}
+                
                 {assessmentHistoryLoading && (
                     <p className="text-muted small">
                         Loading saved risk assessments...
@@ -603,7 +603,7 @@ export default function AdminDashboard() {
                 )}
 
 
-                {/* Orders loading */}
+            
                 {ordersLoading && (
                     <div className="text-center py-4">
 
@@ -621,7 +621,7 @@ export default function AdminDashboard() {
                 )}
 
 
-                {/* Orders error */}
+            
                 {ordersError && (
                     <div className="alert alert-danger">
                         {ordersError}
@@ -629,7 +629,7 @@ export default function AdminDashboard() {
                 )}
 
 
-                {/* Empty orders */}
+                
                 {!ordersLoading && !ordersError && orders.length === 0 && (
                     <div className="alert alert-info">
                         No orders have been placed yet.
@@ -637,7 +637,7 @@ export default function AdminDashboard() {
                 )}
 
 
-                {/* Orders table */}
+                
                 {!ordersLoading && !ordersError && orders.length > 0 && (
 
                     <div className="card border-0 shadow-sm">
@@ -681,7 +681,7 @@ export default function AdminDashboard() {
 
                                             <tr key={order.order_number}>
 
-                                                {/* Order number */}
+                                            
                                                 <td className="px-3">
 
                                                     <span className="fw-semibold">
@@ -691,7 +691,7 @@ export default function AdminDashboard() {
                                                 </td>
 
 
-                                                {/* Customer */}
+                                                
                                                 <td>
 
                                                     <div className="fw-semibold">
@@ -705,31 +705,31 @@ export default function AdminDashboard() {
                                                 </td>
 
 
-                                                {/* Date */}
+                                                
                                                 <td>
                                                     {formatDate(order.created_at)}
                                                 </td>
 
 
-                                                {/* Total */}
+                                                
                                                 <td className="fw-semibold">
                                                     {formatKES(order.total_amount)}
                                                 </td>
 
 
-                                                {/* Payment status */}
+                                            
                                                 <td>
                                                     {statusBadge(order.payment_status)}
                                                 </td>
 
 
-                                                {/* Order status */}
+                                                
                                                 <td>
                                                     {statusBadge(order.status)}
                                                 </td>
 
 
-                                                {/* Update status */}
+                                            
                                                 <td>
 
                                                     <select

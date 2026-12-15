@@ -86,6 +86,19 @@ class Payment(models.Model):
         ("failed", "Failed"),
     ]
 
+    INITIATION_STATUS_CHOICES = [
+        ("initiating", "Initiating"),
+        ("submitted", "Submitted"),
+        ("rejected", "Rejected"),
+        ("unknown", "Unknown"),
+    ]
+
+    initiation_status = models.CharField(
+        max_length=20,
+        choices=INITIATION_STATUS_CHOICES,
+        default="initiating",
+    )
+
     order = models.ForeignKey(
         Order,
         on_delete=models.PROTECT,

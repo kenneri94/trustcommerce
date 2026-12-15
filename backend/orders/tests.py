@@ -1,3 +1,4 @@
+from requests.exceptions import ReadTimeout
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -344,6 +345,7 @@ class MpesaPaymentInitiationTests(TestCase):
 
         payment = Payment.objects.get(order=self.order)
 
+        self.assertEqual(payment.initiation_status, "submitted")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payment.status, "pending")
         self.assertEqual(payment.phone_number, "254712345678")
@@ -417,6 +419,7 @@ class MpesaPaymentInitiationTests(TestCase):
 
         payment = Payment.objects.get(order=self.order)
 
+        self.assertEqual(payment.initiation_status, "rejected")
         self.assertEqual(response.status_code, 502)
         self.assertEqual(payment.status, "failed")
 
@@ -456,6 +459,7 @@ class MpesaPaymentInitiationTests(TestCase):
         new_payment = Payment.objects.get(checkout_request_id="checkout-retry-001")
 
         self.assertEqual(new_payment.status, "pending")
+        self.assertEqual(new_payment.initiation_status, "submitted")
         mock_stk.assert_called_once()
 
     @patch("orders.views.initiate_stk_push")
@@ -475,3 +479,20 @@ class MpesaPaymentInitiationTests(TestCase):
 
         self.assertEqual(response.status_code, 409)
         mock_stk.assert_not_called()
+
+    @patch("orders.views.initiate_stk_push")
+    def test_timeout_marks_initiation_as_unknown(self, mock_stk):
+        mock_stk.side_effect = ReadTimeout("Sandbox did not respond in time.")
+
+        response = self.client.post(self.payment_url)
+
+        payment = Payment.objects.get(order=self.order)
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(payment.status, "pending")
+        self.assertEqual(payment.initiation_status, "unknown")
+
+        second_response = self.client.post(self.payment_url)
+
+        self.assertEqual(second_response.status_code, 409)
+        self.assertEqual(mock_stk.call_count, 1)

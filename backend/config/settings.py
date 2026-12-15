@@ -1,4 +1,3 @@
-
 """
 Django settings for config project.
 
@@ -157,8 +156,14 @@ REST_FRAMEWORK = {
 
 APPEND_SLASH = False
 
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "  https://panlogistically-loaded-katina.ngrok-free.dev",
+]
+
 CORS_ALLOWED_ORIGINS = [
-    "http://127.0.0.1:5173",
+    "  https://panlogistically-loaded-katina.ngrok-free.dev",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -166,6 +171,7 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://panlogistically-loaded-katina.ngrok-free.dev",
 ]
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"

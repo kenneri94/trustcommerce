@@ -1005,3 +1005,46 @@ html {
         padding: 8px;
     }
 }
+
+
+/* Clear Cart Button */
+.btn-clear-cart {
+    background-color: #fff;
+    color: #dc3545;
+    border: 1px solid #dc3545;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    transition: all 0.25s ease;
+}
+
+.btn-clear-cart:hover {
+    background-color: #dc3545;
+    color: #fff;
+    box-shadow: 0 3px 8px rgba(220, 53, 69, 0.2);
+}
+
+/* Remove Item Button */
+.btn-remove-item {
+    background-color: #fff5f5;
+    color: #dc3545;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition: all 0.25s ease;
+}
+
+.btn-remove-item:hover {
+    background-color: #dc3545;
+    color: #fff;
+    border-color: #dc3545;
+}
+
+.btn-clear-cart:focus-visible,
+.btn-remove-item:focus-visible {
+    outline: 3px solid rgba(13, 110, 253, 0.3);
+    outline-offset: 2px;
+}

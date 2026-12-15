@@ -94,8 +94,7 @@ function Register() {
                                         required
                                     />
                                     <small className="text-muted">
-                                        Use a strong password that meets Django's
-                                        password validation rules.
+                                        Use a strong password 
                                     </small>
                                 </div>
 

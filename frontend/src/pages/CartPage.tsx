@@ -34,9 +34,10 @@ function CartPage() {
             <div className="d-flex justify-content-between align-items-center mb-4">
                 <h2 className="fw-bold">Shopping Cart</h2>
                 <button
-                    className="btn btn-outline-danger btn-sm"
+                    className="btn btn-clear-cart"
                     onClick={clearCart}
                 >
+                    <i className="bi bi-trash3 me-2"></i>
                     Clear Cart
                 </button>
             </div>
@@ -109,11 +110,12 @@ function CartPage() {
                                                 </button>
 
                                                 <button
-                                                    className="btn btn-link text-danger btn-sm"
+                                                    className="btn btn-remove-item"
                                                     onClick={() =>
                                                         removeFromCart(item.product.id)
                                                     }
                                                 >
+                                                    <i className="bi bi-trash3 me-1"></i>
                                                     Remove
                                                 </button>
                                             </div>

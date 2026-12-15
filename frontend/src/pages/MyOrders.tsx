@@ -65,46 +65,79 @@ export default function MyOrders() {
         }
     };
 
+    // Loading state
     if (authLoading || (isAuthenticated && loading)) {
         return (
             <div className="container py-5 text-center">
-                <div className="spinner-border text-primary"></div>
+                <div
+                    className="spinner-border text-primary"
+                    role="status"
+                    aria-label="Loading"
+                ></div>
+
                 <p className="mt-3">Loading your orders...</p>
             </div>
         );
     }
 
+    // Authentication state
     if (!isAuthenticated) {
         return (
-            <div className="container py-5 text-center">
-                <i className="bi bi-lock display-1 text-muted"></i>
+            <div className="container py-5">
+                <div className="text-center">
+                    <i className="bi bi-lock display-1 text-muted"></i>
 
-                <h3 className="mt-3">Login Required</h3>
+                    <h3 className="mt-3">Login Required</h3>
 
-                <p className="text-muted">
-                    Please log in to view and track your orders.
-                </p>
+                    <p className="text-muted">
+                        Please log in to view and track your orders.
+                    </p>
 
-                <Link to="/login" className="btn btn-primary">
-                    Log In
-                </Link>
+                    <div className="d-flex justify-content-center flex-wrap gap-2">
+                        <Link to="/login" className="btn btn-primary">
+                            <i className="bi bi-box-arrow-in-right me-2"></i>
+                            Log In
+                        </Link>
+
+                        <Link
+                            to="/"
+                            className="btn btn-outline-secondary"
+                        >
+                            <i className="bi bi-house me-2"></i>
+                            Back to Home
+                        </Link>
+                    </div>
+                </div>
             </div>
         );
     }
 
+    // Error state
     if (error) {
         return (
             <div className="container py-5">
-                <div className="alert alert-danger">
+                <div className="alert alert-danger" role="alert">
+                    <i className="bi bi-exclamation-triangle me-2"></i>
                     {error}
                 </div>
 
-                <button
-                    className="btn btn-outline-primary"
-                    onClick={() => window.location.reload()}
-                >
-                    Try Again
-                </button>
+                <div className="d-flex flex-wrap gap-2">
+                    <button
+                        className="btn btn-outline-primary"
+                        onClick={() => window.location.reload()}
+                    >
+                        <i className="bi bi-arrow-clockwise me-2"></i>
+                        Try Again
+                    </button>
+
+                    <Link
+                        to="/"
+                        className="btn btn-outline-secondary"
+                    >
+                        <i className="bi bi-house me-2"></i>
+                        Back to Home
+                    </Link>
+                </div>
             </div>
         );
     }
@@ -112,13 +145,36 @@ export default function MyOrders() {
     return (
         <div className="container py-5">
 
-            <div className="mb-4">
-                <h2>My Orders</h2>
-                <p className="text-muted">
-                    View and track your shopping history.
-                </p>
+            {/* Page heading and navigation */}
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div>
+                    <h2>My Orders</h2>
+
+                    <p className="text-muted mb-0">
+                        View and track your shopping history.
+                    </p>
+                </div>
+
+                <div className="d-flex flex-wrap gap-2">
+                    <Link
+                        to="/"
+                        className="btn btn-outline-secondary"
+                    >
+                        <i className="bi bi-house me-2"></i>
+                        Home
+                    </Link>
+
+                    <Link
+                        to="/"
+                        className="btn btn-primary"
+                    >
+                        <i className="bi bi-cart me-2"></i>
+                        Continue Shopping
+                    </Link>
+                </div>
             </div>
 
+            {/* Empty orders state */}
             {orders.length === 0 ? (
                 <div className="text-center py-5">
                     <i className="bi bi-bag display-1 text-muted"></i>
@@ -131,17 +187,24 @@ export default function MyOrders() {
                         Your orders will appear here after checkout.
                     </p>
 
-                    <Link to="/" className="btn btn-primary">
+                    <Link
+                        to="/"
+                        className="btn btn-primary"
+                    >
+                        <i className="bi bi-cart me-2"></i>
                         Start Shopping
                     </Link>
                 </div>
             ) : (
+
+                /* Orders list */
                 <div className="row g-4">
                     {orders.map((order) => (
                         <div className="col-12" key={order.id}>
                             <div className="card border-0 shadow-sm">
                                 <div className="card-body p-4">
 
+                                    {/* Order header */}
                                     <div className="d-flex flex-wrap justify-content-between align-items-start gap-3">
                                         <div>
                                             <small className="text-muted">
@@ -159,19 +222,24 @@ export default function MyOrders() {
                                             </small>
                                         </div>
 
-                                        <span className={`badge ${getStatusClass(order.status)}`}>
+                                        <span
+                                            className={`badge ${getStatusClass(
+                                                order.status
+                                            )}`}
+                                        >
                                             {order.status.toUpperCase()}
                                         </span>
                                     </div>
 
                                     <hr />
 
+                                    {/* Products */}
                                     <h6>Products</h6>
 
                                     {order.items.map((item) => (
                                         <div
                                             key={item.id}
-                                            className="d-flex justify-content-between py-2"
+                                            className="d-flex justify-content-between align-items-start gap-3 py-2"
                                         >
                                             <div>
                                                 {item.product_name}
@@ -181,7 +249,7 @@ export default function MyOrders() {
                                                 </small>
                                             </div>
 
-                                            <span>
+                                            <span className="text-nowrap">
                                                 KES {formatKES(item.line_total)}
                                             </span>
                                         </div>
@@ -189,6 +257,7 @@ export default function MyOrders() {
 
                                     <hr />
 
+                                    {/* Delivery and payment information */}
                                     <div className="row g-3">
                                         <div className="col-md-6">
                                             <small className="text-muted">
@@ -213,12 +282,13 @@ export default function MyOrders() {
 
                                     <hr />
 
+                                    {/* Order total and details link */}
                                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
                                         <div>
                                             <strong>Total Amount</strong>
 
                                             <h5 className="text-primary mb-0 mt-1">
-                                                {formatKES(order.total_amount)}
+                                                KES {formatKES(order.total_amount)}
                                             </h5>
                                         </div>
 
@@ -237,6 +307,26 @@ export default function MyOrders() {
                     ))}
                 </div>
             )}
+
+            {/* Bottom navigation */}
+            <div className="border-top mt-5 pt-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <Link
+                    to="/"
+                    className="text-decoration-none"
+                >
+                    <i className="bi bi-arrow-left me-2"></i>
+                    Return to Store
+                </Link>
+
+                <Link
+                    to="/"
+                    className="btn btn-primary"
+                >
+                    <i className="bi bi-cart me-2"></i>
+                    Continue Shopping
+                </Link>
+            </div>
+
         </div>
     );
 }

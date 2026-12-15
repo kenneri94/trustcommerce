@@ -1,3 +1,5 @@
+import logging
+
 import requests
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -25,6 +27,8 @@ from .serializers import (
     OrderSerializer,
     AdminOrderStatusUpdateSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class CreateOrderView(generics.CreateAPIView):
@@ -169,12 +173,13 @@ class InitiateMpesaPaymentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Prevent another attempt while a previous payment is unresolved.
         if Payment.objects.filter(
             order=order,
             status="pending",
         ).exists():
             return Response(
-                {"detail": "A payment request is already pending."},
+                {"detail": ("A payment request is already pending " "or unresolved.")},
                 status=status.HTTP_409_CONFLICT,
             )
 
@@ -196,6 +201,7 @@ class InitiateMpesaPaymentView(APIView):
             phone_number=phone,
             amount=order.total_amount,
             status="pending",
+            initiation_status="initiating",
         )
 
         try:
@@ -206,13 +212,35 @@ class InitiateMpesaPaymentView(APIView):
                 transaction_desc="TrustCommerce",
             )
 
-            payment.merchant_request_id = mpesa_response.get("MerchantRequestID", "")
-            payment.checkout_request_id = mpesa_response.get("CheckoutRequestID")
-            payment.result_description = mpesa_response.get("ResponseDescription", "")
-            payment.save()
+            response_code = mpesa_response.get("ResponseCode")
 
-            if mpesa_response.get("ResponseCode") != "0":
+            # No response code means the outcome is uncertain.
+            if response_code is None:
+                payment.initiation_status = "unknown"
+                payment.result_description = (
+                    "Daraja returned an incomplete response. "
+                    "Payment outcome requires reconciliation."
+                )
+                payment.save()
+
+                return Response(
+                    {
+                        "detail": (
+                            "Payment outcome could not be confirmed. "
+                            "Check its status before retrying."
+                        )
+                    },
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+
+            # Daraja explicitly rejected the request.
+            if str(response_code) != "0":
                 payment.status = "failed"
+                payment.initiation_status = "rejected"
+                payment.result_description = mpesa_response.get(
+                    "ResponseDescription",
+                    "Daraja rejected the payment request.",
+                )
                 payment.save()
 
                 return Response(
@@ -220,30 +248,67 @@ class InitiateMpesaPaymentView(APIView):
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
 
+            merchant_id = mpesa_response.get("MerchantRequestID")
+            checkout_id = mpesa_response.get("CheckoutRequestID")
+
+            # An accepted response must contain both references.
+            if not merchant_id or not checkout_id:
+                payment.initiation_status = "unknown"
+                payment.result_description = (
+                    "Daraja response was incomplete. "
+                    "Payment outcome requires reconciliation."
+                )
+                payment.save()
+
+                return Response(
+                    {
+                        "detail": (
+                            "Payment outcome could not be confirmed. "
+                            "Check its status before retrying."
+                        )
+                    },
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+
+            payment.merchant_request_id = merchant_id
+            payment.checkout_request_id = checkout_id
+            payment.initiation_status = "submitted"
+            payment.result_description = mpesa_response.get(
+                "ResponseDescription",
+                "",
+            )
+            payment.save()
+
             return Response(
                 {
                     "message": "STK Push request accepted.",
                     "payment_id": payment.id,
                     "checkout_request_id": payment.checkout_request_id,
                     "status": payment.status,
+                    "initiation_status": payment.initiation_status,
                 },
                 status=status.HTTP_200_OK,
             )
 
         except Exception:
+            logger.exception("M-Pesa STK Push initiation failed.")
 
+            # An exception does not prove that Daraja rejected the request.
+            payment.initiation_status = "unknown"
             payment.result_description = (
                 "Could not confirm the STK Push response. "
-                "Check the transaction before retrying."
+                "Payment outcome requires reconciliation before retrying."
             )
             payment.save()
 
             return Response(
                 {
                     "detail": (
-                        "The payment request could not be confirmed. "
-                        "Please check its status before retrying."
-                    )
+                        "Payment outcome is unknown. "
+                        "Check its status before retrying."
+                    ),
+                    "status": payment.status,
+                    "initiation_status": payment.initiation_status,
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
@@ -255,6 +320,7 @@ class MpesaCallbackView(APIView):
 
     def post(self, request):
 
+        # 1. Extract callback information.
         try:
             callback = request.data["Body"]["stkCallback"]
 
@@ -269,20 +335,31 @@ class MpesaCallbackView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # 2. Find the corresponding payment.
         payment = Payment.objects.filter(checkout_request_id=checkout_id).first()
 
         if payment is None:
+            logger.warning("Received callback for an unknown checkout reference.")
+
             return Response(
-                {"ResultCode": 0, "ResultDesc": "Unknown payment reference."},
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Unknown payment reference.",
+                },
                 status=status.HTTP_200_OK,
             )
 
+        # 3. Check whether payment was already processed.
         if payment.status == "successful":
             return Response(
-                {"ResultCode": 0, "ResultDesc": "Already processed."},
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Already processed.",
+                },
                 status=status.HTTP_200_OK,
             )
 
+        # 4. Validate merchant request ID.
         if (
             merchant_id
             and payment.merchant_request_id
@@ -293,10 +370,13 @@ class MpesaCallbackView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # 5. Verify the callback with Daraja.
         try:
             verification = query_stk_push(checkout_id)
 
         except requests.RequestException:
+            logger.warning("Payment verification temporarily unavailable.")
+
             return Response(
                 {
                     "ResultCode": 0,
@@ -324,13 +404,17 @@ class MpesaCallbackView(APIView):
 
         try:
             verified_code = int(verified_code)
+
         except (TypeError, ValueError):
             return Response(
                 {"detail": "Invalid verification response."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
+        # 6. Ensure callback and verification results match.
         if verified_code != callback_code:
+            logger.warning("Callback and verification results do not match.")
+
             return Response(
                 {
                     "ResultCode": 0,
@@ -339,7 +423,9 @@ class MpesaCallbackView(APIView):
                 status=status.HTTP_200_OK,
             )
 
+        # 7. Process payment atomically.
         with transaction.atomic():
+
             payment = (
                 Payment.objects.select_for_update()
                 .select_related("order")
@@ -348,13 +434,25 @@ class MpesaCallbackView(APIView):
 
             if payment.status == "successful":
                 return Response(
-                    {"ResultCode": 0, "ResultDesc": "Already processed."},
+                    {
+                        "ResultCode": 0,
+                        "ResultDesc": "Already processed.",
+                    },
                     status=status.HTTP_200_OK,
                 )
 
             payment.result_description = description
 
+            # A matching checkout callback confirms submission.
+            payment.initiation_status = "submitted"
+
+            # Recover merchant reference if it was not saved earlier.
+            if merchant_id and not payment.merchant_request_id:
+                payment.merchant_request_id = merchant_id
+
+            # 8. Handle successful payment.
             if verified_code == 0:
+
                 try:
                     items = callback["CallbackMetadata"]["Item"]
 
@@ -364,12 +462,18 @@ class MpesaCallbackView(APIView):
                     received_amount = Decimal(str(metadata["Amount"]))
                     received_phone = str(metadata["PhoneNumber"])
 
-                except (KeyError, TypeError, InvalidOperation):
+                except (
+                    KeyError,
+                    TypeError,
+                    InvalidOperation,
+                    ValueError,
+                ):
                     return Response(
                         {"detail": "Incomplete payment metadata."},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
+                # Verify transaction details.
                 if (
                     received_amount != payment.amount
                     or received_phone != payment.phone_number
@@ -384,13 +488,26 @@ class MpesaCallbackView(APIView):
                 payment.mpesa_receipt_number = str(receipt)
 
                 payment.order.payment_status = "paid"
-                payment.order.save(update_fields=["payment_status"])
 
+                payment.order.save(update_fields=["payment_status", "updated_at"])
+
+            # 9. Handle unsuccessful payment.
             else:
                 payment.status = "failed"
 
-            payment.save()
+            # 10. Save payment changes.
+            payment.save(
+                update_fields=[
+                    "status",
+                    "initiation_status",
+                    "merchant_request_id",
+                    "result_description",
+                    "mpesa_receipt_number",
+                    "updated_at",
+                ]
+            )
 
+        # 11. Acknowledge callback.
         return Response(
             {
                 "ResultCode": 0,
@@ -398,9 +515,6 @@ class MpesaCallbackView(APIView):
             },
             status=status.HTTP_200_OK,
         )
-
-    permission_classes = [AllowAny]
-    authentication_classes = []
 
 
 class CheckMpesaPaymentView(APIView):
@@ -436,8 +550,13 @@ class CheckMpesaPaymentView(APIView):
                     "order_number": str(order.order_number),
                     "payment_status": order.payment_status,
                     "status": payment.status,
-                    "message": "Payment request is awaiting confirmation.",
-                }
+                    "initiation_status": payment.initiation_status,
+                    "message": (
+                        "Payment outcome is awaiting reconciliation. "
+                        "Do not submit another payment request."
+                    ),
+                },
+                status=status.HTTP_200_OK,
             )
 
         try:
@@ -464,6 +583,7 @@ class CheckMpesaPaymentView(APIView):
                     "order_number": str(order.order_number),
                     "payment_status": order.payment_status,
                     "status": payment.status,
+                    "initiation_status": payment.initiation_status,
                     "message": "Payment is still being confirmed.",
                 }
             )
@@ -474,6 +594,22 @@ class CheckMpesaPaymentView(APIView):
             return Response(
                 {"detail": "Invalid payment verification response."},
                 status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+            # Do not interpret an unexpected result code as payment failure.
+        if result_code != 0 and result_code not in {
+            1032,
+            1037,
+        }:
+            return Response(
+                {
+                    "order_number": str(order.order_number),
+                    "payment_status": order.payment_status,
+                    "status": payment.status,
+                    "initiation_status": payment.initiation_status,
+                    "message": ("Payment result requires further verification."),
+                },
+                status=status.HTTP_200_OK,
             )
 
         with transaction.atomic():
